@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import { SvgUploader, readSvgFile } from "@/components/svg-uploader";
+import { SvgPreview } from "@/components/svg-preview";
 import { AsciiOutput } from "@/components/ascii-output";
 import { Slider } from "@/components/slider";
 import { AspectChips } from "@/components/aspect-chips";
@@ -81,10 +82,8 @@ export default function AsciiArtPage() {
             onError={(msg) => setErrorMessage(msg)}
           />
 
-          {fileName && (
-            <div className="text-xs text-[var(--color-fg-muted)] truncate">
-              <span className="text-[var(--color-fg)]">{fileName}</span>
-            </div>
+          {svgSource && fileName && (
+            <SvgPreview svgSource={svgSource} fileName={fileName} />
           )}
 
           {errorMessage && (
