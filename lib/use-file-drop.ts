@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 type Options = {
-  onFile: (file: File) => void;
+  onFile: (file: File, event: DragEvent) => void;
   /** 파일 타입 검사. true 반환 시 수락. 미지정 시 모두 수락. */
   accept?: (file: File) => boolean;
 };
@@ -53,7 +53,7 @@ export function useFileDrop({ onFile, accept }: Options) {
       setIsDragging(false);
       const file = e.dataTransfer.files[0];
       if (acceptRef.current && !acceptRef.current(file)) return;
-      onFileRef.current(file);
+      onFileRef.current(file, e);
     };
 
     window.addEventListener("dragenter", onDragEnter);

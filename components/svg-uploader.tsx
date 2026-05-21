@@ -5,6 +5,8 @@ import { useId, useRef } from "react";
 type Props = {
   onLoad: (svgSource: string, fileName: string) => void;
   onError?: (message: string) => void;
+  title?: string;
+  hint?: string;
 };
 
 export async function readSvgFile(
@@ -22,7 +24,12 @@ export async function readSvgFile(
   return { source: text, name: file.name };
 }
 
-export function SvgUploader({ onLoad, onError }: Props) {
+export function SvgUploader({
+  onLoad,
+  onError,
+  title = "SVG 업로드",
+  hint = "클릭하거나 드래그앤드롭",
+}: Props) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -39,7 +46,7 @@ export function SvgUploader({ onLoad, onError }: Props) {
   return (
     <label
       htmlFor={inputId}
-      className="block cursor-pointer rounded-xl border border-dashed border-white/15 p-5 text-center transition-colors hover:border-white/30 hover:bg-white/5"
+      className="block cursor-pointer rounded-xl border border-dashed border-white/15 px-4 py-4 text-center transition-colors hover:border-white/30 hover:bg-white/5"
     >
       <input
         ref={inputRef}
@@ -52,10 +59,8 @@ export function SvgUploader({ onLoad, onError }: Props) {
           e.target.value = "";
         }}
       />
-      <p className="text-sm font-medium">SVG 업로드</p>
-      <p className="mt-1 text-xs text-[var(--color-fg-muted)]">
-        클릭하거나 화면 어디든 드래그앤드롭
-      </p>
+      <p className="text-sm font-medium">{title}</p>
+      <p className="mt-1 text-[11px] text-[var(--color-fg-muted)]">{hint}</p>
     </label>
   );
 }
