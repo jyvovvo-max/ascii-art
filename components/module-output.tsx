@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { svgToAscii, type SvgToAsciiResult } from "@/lib/svg-to-ascii";
 import { previewDimensions } from "@/lib/aspect";
-import type { AsciiControls } from "@/lib/controls";
+import { sampleGradient, type AsciiControls } from "@/lib/controls";
 import type { ModuleAsset } from "@/lib/modules-state";
 
 type Props = {
@@ -23,8 +23,7 @@ const CELL_UNIT = 100;
 export function ModuleOutput({ targetUrl, moduleAssets, controls }: Props) {
   const [state, setState] = useState<State>({ kind: "loading" });
 
-  const { moduleSize, aspect } = controls;
-  // 자산 개수가 명도 단계가 됨
+  const { moduleSize, aspect, colorMode, solidColor, gradient } = controls;
   const levels = moduleAssets.length;
 
   useEffect(() => {
@@ -34,7 +33,7 @@ export function ModuleOutput({ targetUrl, moduleAssets, controls }: Props) {
     setState({ kind: "loading" });
     svgToAscii(targetUrl, {
       moduleSize,
-      levels: Math.max(2, levels), // svgToAscii 가 levels>=2 강제
+      levels: Math.max(2, levels),
       canvasWidth: width,
       canvasHeight: height,
       cellAspect: 1,
@@ -76,6 +75,7 @@ export function ModuleOutput({ targetUrl, moduleAssets, controls }: Props) {
   const { W, H } = layout;
   const result = state.result;
   const N = moduleAssets.length;
+  const useMask = colorMode !== "original";
 
   return (
     <svg
@@ -90,20 +90,67 @@ export function ModuleOutput({ targetUrl, moduleAssets, controls }: Props) {
         display: "block",
       }}
     >
+      {/* 컬러 모드일 때 자산을 luminance mask 로 사용 (밝은 부분에만 색 적용)
+           bounding box 기준이라 어느 위치/크기의 rect 든 자동 fit */}
+      {useMask && (
+        <defs>
+          {moduleAssets.map((asset) => (
+            <mask
+              key={asset.id}
+              id={`mask-${asset.id}`}
+              maskUnits="objectBoundingBox"
+              maskContentUnits="objectBoundingBox"
+            >
+              <image
+                href={asset.url}
+                x={0}
+                y={0}
+                width={1}
+                height={1}
+                preserveAspectRatio="xMidYMid meet"
+              />
+            </mask>
+          ))}
+        </defs>
+      )}
+
       {result.cells.map((row, ri) =>
         row.map((cell, ci) => {
-          // 명도(0=어둠, 1=밝음) → 자산 인덱스 (0=어두움용, N-1=밝음용)
           const idx = Math.min(N - 1, Math.floor(cell.lum * N));
           const asset = moduleAssets[idx];
+          const x = ci * CELL_UNIT;
+          const y = ri * CELL_UNIT;
+
+          if (!useMask) {
+            // 원본 모드: 자산 그대로
+            return (
+              <image
+                key={`${ri}-${ci}`}
+                href={asset.url}
+                x={x}
+                y={y}
+                width={CELL_UNIT}
+                height={CELL_UNIT}
+                preserveAspectRatio="xMidYMid meet"
+              />
+            );
+          }
+
+          // 마스크 모드: 자산 모양으로 색상 사각형을 깎음
+          const fill =
+            colorMode === "solid"
+              ? solidColor
+              : sampleGradient(gradient, cell.lum);
+
           return (
-            <image
+            <rect
               key={`${ri}-${ci}`}
-              href={asset.url}
-              x={ci * CELL_UNIT}
-              y={ri * CELL_UNIT}
+              x={x}
+              y={y}
               width={CELL_UNIT}
               height={CELL_UNIT}
-              preserveAspectRatio="xMidYMid meet"
+              fill={fill}
+              mask={`url(#mask-${asset.id})`}
             />
           );
         }),

@@ -9,6 +9,7 @@ import { AsciiOutput } from "@/components/ascii-output";
 import { ModuleOutput } from "@/components/module-output";
 import { Slider } from "@/components/slider";
 import { AspectChips } from "@/components/aspect-chips";
+import { ColorModeControl } from "@/components/color-mode-control";
 import { useFileDrop } from "@/lib/use-file-drop";
 import { readImageFile, readSvgFile } from "@/lib/read-asset";
 import { generateAssetId, type ModuleAsset } from "@/lib/modules-state";
@@ -221,17 +222,28 @@ export default function AsciiArtPage() {
             value={controls.aspect}
             onChange={(v) => updateControls("aspect", v)}
           />
+          <ColorModeControl
+            mode={controls.colorMode}
+            solidColor={controls.solidColor}
+            onModeChange={(m) => updateControls("colorMode", m)}
+            onSolidColorChange={(c) => updateControls("solidColor", c)}
+          />
         </section>
 
-        <section className="rounded-xl border border-dashed border-white/10 p-3 text-[10px] leading-relaxed text-[var(--color-fg-muted)]">
-          <p className="text-[var(--color-fg)] mb-1">
+        <section className="rounded-xl border border-dashed border-white/10 p-3 text-[10px] leading-relaxed text-[var(--color-fg-muted)] space-y-1">
+          <p className="text-[var(--color-fg)]">
             현재 모드: {isModuleMode ? "모듈 자산" : "ASCII 문자"}
           </p>
           <p>
             {isModuleMode
-              ? `자산 ${moduleAssets.length}개 = 명도 ${moduleAssets.length}단계. 어두운 셀일수록 앞쪽 자산이 배치됩니다.`
+              ? `자산 ${moduleAssets.length}개 = 명도 ${moduleAssets.length}단계. 어두운 셀일수록 앞쪽 자산이.`
               : "모듈 자산을 추가하면 자산 개수만큼 명도 단계가 정해집니다."}
           </p>
+          {isModuleMode && controls.colorMode !== "original" && (
+            <p>
+              컬러 모드는 자산의 <b className="text-[var(--color-fg)]">밝은 부분</b>에 적용됩니다(luminance mask). 자산을 "어두운 배경 + 밝은 모양"으로 만드세요.
+            </p>
+          )}
         </section>
 
         <footer className="mt-auto px-1 text-[10px] uppercase tracking-[0.2em] text-[var(--color-fg-muted)]">
