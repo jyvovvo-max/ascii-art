@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { SvgUploader } from "@/components/svg-uploader";
+import { useCallback, useState } from "react";
+import { SvgUploader, readSvgFile } from "@/components/svg-uploader";
 import { AsciiOutput } from "@/components/ascii-output";
 import { Slider } from "@/components/slider";
 import { AspectChips } from "@/components/aspect-chips";
+import { useFileDrop } from "@/lib/use-file-drop";
 import {
   DEFAULT_CONTROLS,
   LEVELS_MAX,
@@ -28,6 +29,21 @@ export default function AsciiArtPage() {
     setControls((prev) => ({ ...prev, [key]: value }));
   };
 
+  const handleFile = useCallback(async (file: File) => {
+    try {
+      const { source, name } = await readSvgFile(file);
+      setSvgSource(source);
+      setFileName(name);
+      setErrorMessage(null);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "파일을 읽을 수 없습니다.",
+      );
+    }
+  }, []);
+
+  const isDragging = useFileDrop({ onFile: handleFile });
+
   return (
     <div className="fixed inset-0 overflow-hidden">
       <div
@@ -39,7 +55,7 @@ export default function AsciiArtPage() {
         aria-hidden
       />
 
-      <aside className="glass-deck fixed left-6 top-6 bottom-6 w-80 p-6 flex flex-col gap-6 overflow-y-auto">
+      <aside className="glass-deck fixed left-6 top-6 bottom-6 w-80 p-6 flex flex-col gap-6 overflow-y-auto z-10">
         <header>
           <Link
             href="/"
@@ -110,6 +126,25 @@ export default function AsciiArtPage() {
       <main className="absolute inset-0 pl-[22rem] pr-6 py-6 flex items-center justify-center overflow-auto">
         <AsciiOutput svgSource={svgSource} controls={controls} />
       </main>
+
+      {/* 드래그 중 전체 화면 오버레이 */}
+      <div
+        className={[
+          "fixed inset-0 z-50 pointer-events-none transition-opacity duration-150",
+          isDragging ? "opacity-100" : "opacity-0",
+        ].join(" ")}
+        aria-hidden={!isDragging}
+      >
+        <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
+        <div className="absolute inset-6 rounded-2xl border-2 border-dashed border-white/40 flex items-center justify-center">
+          <div className="text-center">
+            <p className="text-2xl font-medium">여기에 놓으세요</p>
+            <p className="mt-2 text-sm text-[var(--color-fg-muted)]">
+              SVG 파일을 드롭하면 ASCII로 변환됩니다
+            </p>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
