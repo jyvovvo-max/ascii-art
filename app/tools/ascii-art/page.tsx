@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AssetSlot } from "@/components/asset-slot";
-import { readSvgFile } from "@/components/svg-uploader";
 import { AsciiOutput } from "@/components/ascii-output";
 import { ModuleOutput } from "@/components/module-output";
 import { Slider } from "@/components/slider";
 import { AspectChips } from "@/components/aspect-chips";
 import { useFileDrop } from "@/lib/use-file-drop";
+import { readImageFile, readSvgFile } from "@/lib/read-asset";
 import {
   DEFAULT_CONTROLS,
   LEVELS_MAX,
@@ -18,17 +18,38 @@ import {
   type AsciiControls,
 } from "@/lib/controls";
 
-type AssetState = {
-  svg: string | null;
+type TargetState = {
+  url: string | null;
   name: string | null;
+  revoke: (() => void) | null;
   error: string | null;
 };
 
-const EMPTY_ASSET: AssetState = { svg: null, name: null, error: null };
+type ModuleState = {
+  source: string | null;
+  url: string | null; // 미리보기용 blob URL
+  name: string | null;
+  revoke: (() => void) | null;
+  error: string | null;
+};
+
+const EMPTY_TARGET: TargetState = {
+  url: null,
+  name: null,
+  revoke: null,
+  error: null,
+};
+const EMPTY_MODULE: ModuleState = {
+  source: null,
+  url: null,
+  name: null,
+  revoke: null,
+  error: null,
+};
 
 export default function AsciiArtPage() {
-  const [target, setTarget] = useState<AssetState>(EMPTY_ASSET);
-  const [moduleAsset, setModuleAsset] = useState<AssetState>(EMPTY_ASSET);
+  const [target, setTarget] = useState<TargetState>(EMPTY_TARGET);
+  const [moduleAsset, setModuleAsset] = useState<ModuleState>(EMPTY_MODULE);
   const [controls, setControls] = useState<AsciiControls>(DEFAULT_CONTROLS);
 
   const targetSlotRef = useRef<HTMLDivElement>(null);
@@ -41,43 +62,70 @@ export default function AsciiArtPage() {
     setControls((prev) => ({ ...prev, [key]: value }));
   };
 
-  const loadInto = useCallback(
-    async (file: File, slot: "target" | "module") => {
-      const setter = slot === "target" ? setTarget : setModuleAsset;
-      try {
-        const { source, name } = await readSvgFile(file);
-        setter({ svg: source, name, error: null });
-      } catch (err) {
-        setter((prev) => ({
-          ...prev,
-          error: err instanceof Error ? err.message : "파일을 읽을 수 없습니다.",
-        }));
-      }
-    },
-    [],
-  );
+  // 언마운트 시 blob URL 정리
+  useEffect(() => {
+    return () => {
+      target.revoke?.();
+      moduleAsset.revoke?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const loadTarget = useCallback((file: File) => {
+    try {
+      const asset = readImageFile(file);
+      setTarget((prev) => {
+        prev.revoke?.();
+        return {
+          url: asset.url,
+          name: asset.name,
+          revoke: asset.revoke,
+          error: null,
+        };
+      });
+    } catch (err) {
+      setTarget((prev) => ({
+        ...prev,
+        error: err instanceof Error ? err.message : "파일을 읽을 수 없습니다.",
+      }));
+    }
+  }, []);
+
+  const loadModule = useCallback(async (file: File) => {
+    try {
+      const svg = await readSvgFile(file);
+      const blob = new Blob([svg.source], { type: "image/svg+xml" });
+      const url = URL.createObjectURL(blob);
+      setModuleAsset((prev) => {
+        prev.revoke?.();
+        return {
+          source: svg.source,
+          url,
+          name: svg.name,
+          revoke: () => URL.revokeObjectURL(url),
+          error: null,
+        };
+      });
+    } catch (err) {
+      setModuleAsset((prev) => ({
+        ...prev,
+        error: err instanceof Error ? err.message : "파일을 읽을 수 없습니다.",
+      }));
+    }
+  }, []);
 
   const handleGlobalDrop = useCallback(
     (file: File, event: DragEvent) => {
-      const target = event.target as Node | null;
-      // 1) 드롭 위치가 모듈 슬롯 안이면 모듈로
-      if (target && moduleSlotRef.current?.contains(target)) {
-        void loadInto(file, "module");
+      const node = event.target as Node | null;
+      // 드롭 위치가 모듈 슬롯이면 모듈로
+      if (node && moduleSlotRef.current?.contains(node)) {
+        void loadModule(file);
         return;
       }
-      // 2) 드롭 위치가 변환 대상 슬롯 안이면 변환 대상으로
-      if (target && targetSlotRef.current?.contains(target)) {
-        void loadInto(file, "target");
-        return;
-      }
-      // 3) 그 외(캔버스 영역 등)는 비어있는 슬롯 우선
-      // 둘 다 비어있으면 변환 대상부터, 변환 대상이 있으면 모듈 채움
-      const slot = !target ? "target" : "target";
-      // 위 로직은 단순화: 캔버스에 떨어뜨리면 항상 "변환 대상"
-      void loadInto(file, "target");
-      void slot; // ts-unused 방지
+      // 슬롯 B 외 (변환 대상 슬롯 또는 캔버스 등): 변환 대상
+      void loadTarget(file);
     },
-    [loadInto],
+    [loadTarget, loadModule],
   );
 
   const isDragging = useFileDrop({ onFile: handleGlobalDrop });
@@ -105,53 +153,41 @@ export default function AsciiArtPage() {
             ASCII Art
           </h1>
           <p className="mt-2 text-sm text-[var(--color-fg-muted)]">
-            SVG를 ASCII 또는 모듈 패턴으로 변환합니다.
+            이미지를 ASCII 격자 패턴으로 변환합니다.
           </p>
         </header>
 
         <AssetSlot
           ref={targetSlotRef}
           heading="변환 대상"
-          description="A"
-          uploaderTitle="대상 SVG"
-          uploaderHint="이 그림을 변환합니다"
+          description="A · 모든 이미지"
+          uploaderTitle="대상 이미지"
+          uploaderHint="PNG · JPG · SVG · WebP 등"
           previewLabel="원본"
           previewHeight={120}
-          svgSource={target.svg}
+          acceptKind="image"
+          previewUrl={target.url}
           fileName={target.name}
-          onLoad={(svg, name) => setTarget({ svg, name, error: null })}
-          onError={(msg) =>
-            setTarget((prev) => ({ ...prev, error: msg }))
-          }
+          onFile={loadTarget}
+          errorMessage={target.error}
           highlight={isDragging}
         />
-        {target.error && (
-          <div className="px-1 text-[11px] text-red-300">{target.error}</div>
-        )}
 
         <AssetSlot
           ref={moduleSlotRef}
           heading="모듈 자산"
-          description="B · 옵션"
+          description="B · SVG 전용"
           uploaderTitle="모듈 SVG"
-          uploaderHint="문자 대신 사용할 자산"
+          uploaderHint="문자 자리에 들어갈 자산"
           previewLabel="모듈"
           previewHeight={96}
-          svgSource={moduleAsset.svg}
+          acceptKind="svg"
+          previewUrl={moduleAsset.url}
           fileName={moduleAsset.name}
-          onLoad={(svg, name) =>
-            setModuleAsset({ svg, name, error: null })
-          }
-          onError={(msg) =>
-            setModuleAsset((prev) => ({ ...prev, error: msg }))
-          }
+          onFile={loadModule}
+          errorMessage={moduleAsset.error}
           highlight={isDragging}
         />
-        {moduleAsset.error && (
-          <div className="px-1 text-[11px] text-red-300">
-            {moduleAsset.error}
-          </div>
-        )}
 
         <section className="flex flex-col gap-5 px-1">
           <Slider
@@ -177,12 +213,11 @@ export default function AsciiArtPage() {
 
         <section className="rounded-xl border border-dashed border-white/10 p-3 text-[10px] leading-relaxed text-[var(--color-fg-muted)]">
           <p className="text-[var(--color-fg)] mb-1">
-            현재 모드:{" "}
-            {moduleAsset.svg ? "모듈 자산" : "ASCII 문자"}
+            현재 모드: {moduleAsset.source ? "모듈 자산" : "ASCII 문자"}
           </p>
           <p>
-            {moduleAsset.svg
-              ? "명도 단계에 따라 모듈 자산의 채움 강도(opacity)가 조절됩니다. 두께·획수 조절은 다음 단계."
+            {moduleAsset.source
+              ? "모듈 자산이 명도 단계에 따라 채움 강도가 조절돼 격자에 배치됩니다."
               : "모듈 자산을 등록하면 ASCII 문자 대신 자산이 명도별로 배치됩니다."}
           </p>
         </section>
@@ -193,14 +228,14 @@ export default function AsciiArtPage() {
       </aside>
 
       <main className="absolute inset-0 pl-[22rem] pr-6 py-6 flex items-center justify-center overflow-auto">
-        {target.svg && moduleAsset.svg ? (
+        {target.url && moduleAsset.source ? (
           <ModuleOutput
-            targetSvg={target.svg}
-            moduleAsset={moduleAsset.svg}
+            targetUrl={target.url}
+            moduleAsset={moduleAsset.source}
             controls={controls}
           />
         ) : (
-          <AsciiOutput targetSvg={target.svg} controls={controls} />
+          <AsciiOutput targetUrl={target.url} controls={controls} />
         )}
       </main>
 
@@ -215,10 +250,9 @@ export default function AsciiArtPage() {
         <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
         <div className="absolute inset-6 rounded-2xl border-2 border-dashed border-white/40 flex items-center justify-center">
           <div className="text-center">
-            <p className="text-2xl font-medium">SVG 파일을 놓으세요</p>
+            <p className="text-2xl font-medium">파일을 놓으세요</p>
             <p className="mt-2 text-sm text-[var(--color-fg-muted)]">
-              좌측 슬롯 위에 놓으면 그 슬롯으로, 캔버스에 놓으면 변환 대상으로
-              들어갑니다
+              슬롯 B(모듈)에 놓으면 모듈로, 그 외는 변환 대상으로
             </p>
           </div>
         </div>

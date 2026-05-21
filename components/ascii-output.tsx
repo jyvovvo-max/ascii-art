@@ -6,8 +6,8 @@ import { previewDimensions } from "@/lib/aspect";
 import type { AsciiControls } from "@/lib/controls";
 
 type Props = {
-  /** 변환 대상 SVG (그림으로 표현하고 싶은 원본) */
-  targetSvg: string | null;
+  /** 변환 대상 이미지 URL (blob URL 등) */
+  targetUrl: string | null;
   controls: AsciiControls;
 };
 
@@ -17,20 +17,20 @@ type State =
   | { kind: "ready"; result: SvgToAsciiResult }
   | { kind: "error"; message: string };
 
-export function AsciiOutput({ targetSvg, controls }: Props) {
+export function AsciiOutput({ targetUrl, controls }: Props) {
   const [state, setState] = useState<State>({ kind: "empty" });
 
   const { moduleSize, levels, aspect } = controls;
 
   useEffect(() => {
-    if (!targetSvg) {
+    if (!targetUrl) {
       setState({ kind: "empty" });
       return;
     }
     const { width, height } = previewDimensions(aspect, 1024);
     let cancelled = false;
     setState({ kind: "loading" });
-    svgToAscii(targetSvg, {
+    svgToAscii(targetUrl, {
       moduleSize,
       levels,
       canvasWidth: width,
@@ -50,7 +50,7 @@ export function AsciiOutput({ targetSvg, controls }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [targetSvg, moduleSize, levels, aspect]);
+  }, [targetUrl, moduleSize, levels, aspect]);
 
   const fontSize = useMemo(() => {
     if (state.kind !== "ready") return 12;

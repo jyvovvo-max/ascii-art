@@ -30,7 +30,7 @@ export type SvgToAsciiResult = {
 };
 
 export async function svgToAscii(
-  svgSource: string,
+  imageUrl: string,
   opts: SvgToAsciiOptions,
 ): Promise<SvgToAsciiResult> {
   const {
@@ -46,7 +46,7 @@ export async function svgToAscii(
   if (levels < 2) throw new Error("levels must be >= 2");
   if (charset.length < 2) throw new Error("charset must have >= 2 characters");
 
-  const img = await loadSvgImage(svgSource);
+  const img = await loadImage(imageUrl);
 
   const naturalW = img.naturalWidth || img.width || canvasWidth;
   const naturalH = img.naturalHeight || img.height || canvasHeight;
@@ -101,19 +101,13 @@ export async function svgToAscii(
   };
 }
 
-function loadSvgImage(svgSource: string): Promise<HTMLImageElement> {
+function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
-    const blob = new Blob([svgSource], { type: "image/svg+xml" });
-    const url = URL.createObjectURL(blob);
     const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(img);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("SVG 이미지를 로드할 수 없습니다."));
-    };
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () =>
+      reject(new Error("이미지를 로드할 수 없습니다."));
     img.src = url;
   });
 }

@@ -7,7 +7,9 @@ import { previewDimensions, ASPECT_DIMENSIONS } from "@/lib/aspect";
 import type { AsciiControls } from "@/lib/controls";
 
 type Props = {
-  targetSvg: string;
+  /** 변환 대상 이미지 URL */
+  targetUrl: string;
+  /** 모듈 자산 SVG 마크업 텍스트 */
   moduleAsset: string;
   controls: AsciiControls;
 };
@@ -19,7 +21,7 @@ type State =
 
 const CELL_UNIT = 100; // 출력 SVG 좌표계의 셀 한 변 (단위는 의미 없음)
 
-export function ModuleOutput({ targetSvg, moduleAsset, controls }: Props) {
+export function ModuleOutput({ targetUrl, moduleAsset, controls }: Props) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [moduleUrl, setModuleUrl] = useState<string | null>(null);
 
@@ -37,7 +39,7 @@ export function ModuleOutput({ targetSvg, moduleAsset, controls }: Props) {
     const { width, height } = previewDimensions(aspect, 1024);
     let cancelled = false;
     setState({ kind: "loading" });
-    svgToAscii(targetSvg, {
+    svgToAscii(targetUrl, {
       moduleSize,
       levels,
       canvasWidth: width,
@@ -58,7 +60,7 @@ export function ModuleOutput({ targetSvg, moduleAsset, controls }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [targetSvg, moduleSize, levels, aspect]);
+  }, [targetUrl, moduleSize, levels, aspect]);
 
   const layout = useMemo(() => {
     if (state.kind !== "ready") return null;

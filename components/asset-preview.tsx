@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
 type Props = {
-  svgSource: string;
+  /** 이미지 URL (blob 또는 일반 URL) */
+  url: string;
   fileName: string;
   /** 미리보기 높이 (px). 기본 120 */
   height?: number;
@@ -11,23 +10,12 @@ type Props = {
   label?: string;
 };
 
-export function SvgPreview({
-  svgSource,
+export function AssetPreview({
+  url,
   fileName,
   height = 120,
   label = "원본 자산",
 }: Props) {
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    const blob = new Blob([svgSource], { type: "image/svg+xml" });
-    const url = URL.createObjectURL(blob);
-    setBlobUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [svgSource]);
-
-  if (!blobUrl) return null;
-
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
@@ -43,7 +31,7 @@ export function SvgPreview({
       </div>
       <div className="svg-preview rounded-xl border border-white/10 overflow-hidden">
         <img
-          src={blobUrl}
+          src={url}
           alt={fileName}
           className="block w-full object-contain"
           style={{ height: `${height}px` }}
