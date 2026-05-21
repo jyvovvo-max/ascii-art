@@ -8,8 +8,6 @@ import type { AsciiControls } from "@/lib/controls";
 type Props = {
   /** 변환 대상 SVG (그림으로 표현하고 싶은 원본) */
   targetSvg: string | null;
-  /** 모듈 자산 SVG. 있으면 모듈 모드, 없으면 ASCII 문자 모드 */
-  moduleAsset?: string | null;
   controls: AsciiControls;
 };
 

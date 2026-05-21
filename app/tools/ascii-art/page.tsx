@@ -5,6 +5,7 @@ import { useCallback, useRef, useState } from "react";
 import { AssetSlot } from "@/components/asset-slot";
 import { readSvgFile } from "@/components/svg-uploader";
 import { AsciiOutput } from "@/components/ascii-output";
+import { ModuleOutput } from "@/components/module-output";
 import { Slider } from "@/components/slider";
 import { AspectChips } from "@/components/aspect-chips";
 import { useFileDrop } from "@/lib/use-file-drop";
@@ -174,27 +175,33 @@ export default function AsciiArtPage() {
           />
         </section>
 
-        {moduleAsset.svg && (
-          <section className="rounded-xl border border-dashed border-white/10 p-3 text-[10px] leading-relaxed text-[var(--color-fg-muted)]">
-            <p className="text-[var(--color-fg)] mb-1">모듈 모드 (준비 중)</p>
-            <p>
-              모듈 자산이 등록되어 있어요. 다음 단계에서 명도 → 모듈 매핑 방식을
-              정하고 변환에 적용합니다. 지금은 ASCII 출력이 보입니다.
-            </p>
-          </section>
-        )}
+        <section className="rounded-xl border border-dashed border-white/10 p-3 text-[10px] leading-relaxed text-[var(--color-fg-muted)]">
+          <p className="text-[var(--color-fg)] mb-1">
+            현재 모드:{" "}
+            {moduleAsset.svg ? "모듈 자산" : "ASCII 문자"}
+          </p>
+          <p>
+            {moduleAsset.svg
+              ? "명도 단계에 따라 모듈 자산의 채움 강도(opacity)가 조절됩니다. 두께·획수 조절은 다음 단계."
+              : "모듈 자산을 등록하면 ASCII 문자 대신 자산이 명도별로 배치됩니다."}
+          </p>
+        </section>
 
         <footer className="mt-auto px-1 text-[10px] uppercase tracking-[0.2em] text-[var(--color-fg-muted)]">
-          v0 · Phase 2-A+
+          v0 · Phase 2-A++
         </footer>
       </aside>
 
       <main className="absolute inset-0 pl-[22rem] pr-6 py-6 flex items-center justify-center overflow-auto">
-        <AsciiOutput
-          targetSvg={target.svg}
-          moduleAsset={moduleAsset.svg}
-          controls={controls}
-        />
+        {target.svg && moduleAsset.svg ? (
+          <ModuleOutput
+            targetSvg={target.svg}
+            moduleAsset={moduleAsset.svg}
+            controls={controls}
+          />
+        ) : (
+          <AsciiOutput targetSvg={target.svg} controls={controls} />
+        )}
       </main>
 
       {/* 드래그 중 전체 화면 오버레이 */}
