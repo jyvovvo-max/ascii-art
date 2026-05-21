@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { svgToAscii, type SvgToAsciiResult } from "@/lib/svg-to-ascii";
+import { previewDimensions } from "@/lib/aspect";
+import type { AsciiControls } from "@/lib/controls";
 
 type Props = {
   svgSource: string | null;
-  moduleSize: number;
-  levels: number;
+  controls: AsciiControls;
 };
 
 type State =
@@ -15,17 +16,25 @@ type State =
   | { kind: "ready"; result: SvgToAsciiResult }
   | { kind: "error"; message: string };
 
-export function AsciiOutput({ svgSource, moduleSize, levels }: Props) {
+export function AsciiOutput({ svgSource, controls }: Props) {
   const [state, setState] = useState<State>({ kind: "empty" });
+
+  const { moduleSize, levels, aspect } = controls;
 
   useEffect(() => {
     if (!svgSource) {
       setState({ kind: "empty" });
       return;
     }
+    const { width, height } = previewDimensions(aspect, 1024);
     let cancelled = false;
     setState({ kind: "loading" });
-    svgToAscii(svgSource, { moduleSize, levels })
+    svgToAscii(svgSource, {
+      moduleSize,
+      levels,
+      canvasWidth: width,
+      canvasHeight: height,
+    })
       .then((result) => {
         if (!cancelled) setState({ kind: "ready", result });
       })
@@ -40,14 +49,19 @@ export function AsciiOutput({ svgSource, moduleSize, levels }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [svgSource, moduleSize, levels]);
+  }, [svgSource, moduleSize, levels, aspect]);
 
   const fontSize = useMemo(() => {
     if (state.kind !== "ready") return 12;
-    const { cols } = state.result;
+    const { cols, rows } = state.result;
     if (typeof window === "undefined") return 12;
-    const target = Math.min(window.innerWidth - 384, 1200);
-    return Math.max(4, Math.min(20, Math.floor((target / cols) * 1.6)));
+    // 좌측 데크(약 22rem ≈ 352px) + 양옆 패딩 고려
+    const availW = window.innerWidth - 384;
+    const availH = window.innerHeight - 64;
+    // 모노스페이스 가로:세로 ≒ 0.6:1 가정
+    const byW = (availW / cols) / 0.6;
+    const byH = availH / rows;
+    return Math.max(3, Math.min(20, Math.floor(Math.min(byW, byH))));
   }, [state]);
 
   if (state.kind === "empty") {
@@ -78,6 +92,7 @@ export function AsciiOutput({ svgSource, moduleSize, levels }: Props) {
       style={{
         fontSize: `${fontSize}px`,
         letterSpacing: "0",
+        color: controls.monoColor,
       }}
     >
       {state.result.text}

@@ -27,3 +27,49 @@ body {
     -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo",
     "Malgun Gothic", "맑은 고딕", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
+
+/* range input — 다크 글래스 톤 */
+.ascii-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+}
+.ascii-slider:focus {
+  outline: none;
+}
+.ascii-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  background: color-mix(in oklab, white 14%, transparent);
+  border-radius: 999px;
+}
+.ascii-slider::-moz-range-track {
+  height: 3px;
+  background: color-mix(in oklab, white 14%, transparent);
+  border-radius: 999px;
+}
+.ascii-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -6.5px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-fg);
+  border: 1px solid color-mix(in oklab, white 30%, transparent);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.5);
+  transition: transform 120ms ease;
+}
+.ascii-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+.ascii-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-fg);
+  border: 1px solid color-mix(in oklab, white 30%, transparent);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.5);
+}

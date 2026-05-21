@@ -4,14 +4,29 @@ import Link from "next/link";
 import { useState } from "react";
 import { SvgUploader } from "@/components/svg-uploader";
 import { AsciiOutput } from "@/components/ascii-output";
-
-const DEFAULT_MODULE_SIZE = 8;
-const DEFAULT_LEVELS = 8;
+import { Slider } from "@/components/slider";
+import { AspectChips } from "@/components/aspect-chips";
+import {
+  DEFAULT_CONTROLS,
+  LEVELS_MAX,
+  LEVELS_MIN,
+  MODULE_SIZE_MAX,
+  MODULE_SIZE_MIN,
+  type AsciiControls,
+} from "@/lib/controls";
 
 export default function AsciiArtPage() {
   const [svgSource, setSvgSource] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [controls, setControls] = useState<AsciiControls>(DEFAULT_CONTROLS);
+
+  const updateControls = <K extends keyof AsciiControls>(
+    key: K,
+    value: AsciiControls[K],
+  ) => {
+    setControls((prev) => ({ ...prev, [key]: value }));
+  };
 
   return (
     <div className="fixed inset-0 overflow-hidden">
@@ -61,26 +76,39 @@ export default function AsciiArtPage() {
           )}
         </section>
 
-        <section className="rounded-xl border border-dashed border-white/10 p-4 text-xs text-[var(--color-fg-muted)] space-y-1">
-          <p className="font-medium text-[var(--color-fg)]">Phase 1 디폴트</p>
-          <p>모듈 크기: {DEFAULT_MODULE_SIZE}px</p>
-          <p>명도 단계: {DEFAULT_LEVELS}</p>
-          <p className="pt-1 leading-relaxed">
-            슬라이더 컨트롤은 Phase 2에서 추가됩니다.
-          </p>
+        <section className="flex flex-col gap-5">
+          <Slider
+            label="모듈 크기"
+            value={controls.moduleSize}
+            min={MODULE_SIZE_MIN}
+            max={MODULE_SIZE_MAX}
+            unit="px"
+            onChange={(v) => updateControls("moduleSize", v)}
+          />
+          <Slider
+            label="명도 단계"
+            value={controls.levels}
+            min={LEVELS_MIN}
+            max={LEVELS_MAX}
+            onChange={(v) => updateControls("levels", v)}
+          />
+          <AspectChips
+            value={controls.aspect}
+            onChange={(v) => updateControls("aspect", v)}
+          />
+        </section>
+
+        <section className="rounded-xl border border-dashed border-white/10 p-3 text-[10px] leading-relaxed text-[var(--color-fg-muted)]">
+          <p>컬러 모드 · 그라데이션은 Phase 2-B/C 에서 추가됩니다.</p>
         </section>
 
         <footer className="mt-auto text-[10px] uppercase tracking-[0.2em] text-[var(--color-fg-muted)]">
-          v0 · Phase 1
+          v0 · Phase 2-A
         </footer>
       </aside>
 
       <main className="absolute inset-0 pl-[22rem] pr-6 py-6 flex items-center justify-center overflow-auto">
-        <AsciiOutput
-          svgSource={svgSource}
-          moduleSize={DEFAULT_MODULE_SIZE}
-          levels={DEFAULT_LEVELS}
-        />
+        <AsciiOutput svgSource={svgSource} controls={controls} />
       </main>
     </div>
   );

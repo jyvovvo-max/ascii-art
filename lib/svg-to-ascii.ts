@@ -3,13 +3,26 @@ export type SvgToAsciiOptions = {
   levels: number;
   charset?: string;
   canvasWidth?: number;
+  canvasHeight?: number;
   cellAspect?: number;
 };
 
 export const DEFAULT_CHARSET = " .:-=+*#%@";
 
+export type AsciiCell = {
+  char: string;
+  /** 0-1 휘도 */
+  lum: number;
+  /** 셀의 평균 색상 (원본 컬러용) */
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+};
+
 export type SvgToAsciiResult = {
   text: string;
+  cells: AsciiCell[][];
   cols: number;
   rows: number;
   width: number;
@@ -25,6 +38,7 @@ export async function svgToAscii(
     levels,
     charset = DEFAULT_CHARSET,
     canvasWidth = 1024,
+    canvasHeight = canvasWidth,
     cellAspect = 2,
   } = opts;
 
@@ -35,45 +49,55 @@ export async function svgToAscii(
   const img = await loadSvgImage(svgSource);
 
   const naturalW = img.naturalWidth || img.width || canvasWidth;
-  const naturalH = img.naturalHeight || img.height || canvasWidth;
-  const scale = canvasWidth / naturalW;
-  const renderW = Math.max(1, Math.round(naturalW * scale));
-  const renderH = Math.max(1, Math.round(naturalH * scale));
+  const naturalH = img.naturalHeight || img.height || canvasHeight;
+
+  // contain fit: 캔버스 안에 비율 유지하며 들어가도록
+  const scale = Math.min(canvasWidth / naturalW, canvasHeight / naturalH);
+  const drawW = Math.max(1, Math.round(naturalW * scale));
+  const drawH = Math.max(1, Math.round(naturalH * scale));
+  const offsetX = Math.round((canvasWidth - drawW) / 2);
+  const offsetY = Math.round((canvasHeight - drawH) / 2);
 
   const canvas = document.createElement("canvas");
-  canvas.width = renderW;
-  canvas.height = renderH;
+  canvas.width = canvasWidth;
+  canvas.height = canvasHeight;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw new Error("2D context not available");
 
-  ctx.clearRect(0, 0, renderW, renderH);
-  ctx.drawImage(img, 0, 0, renderW, renderH);
+  ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+  ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
 
   const cellW = moduleSize;
   const cellH = Math.max(1, Math.round(moduleSize * cellAspect));
-  const cols = Math.max(1, Math.floor(renderW / cellW));
-  const rows = Math.max(1, Math.floor(renderH / cellH));
+  const cols = Math.max(1, Math.floor(canvasWidth / cellW));
+  const rows = Math.max(1, Math.floor(canvasHeight / cellH));
 
+  const cells: AsciiCell[][] = [];
   const lines: string[] = [];
   for (let r = 0; r < rows; r++) {
+    const row: AsciiCell[] = [];
     let line = "";
     for (let c = 0; c < cols; c++) {
       const x = c * cellW;
       const y = r * cellH;
-      const w = Math.min(cellW, renderW - x);
-      const h = Math.min(cellH, renderH - y);
-      const sample = sampleCellLuminance(ctx, x, y, w, h);
-      line += luminanceToChar(sample, charset, levels);
+      const w = Math.min(cellW, canvasWidth - x);
+      const h = Math.min(cellH, canvasHeight - y);
+      const sample = sampleCell(ctx, x, y, w, h);
+      const char = luminanceToChar(sample.lum, charset, levels);
+      row.push({ char, ...sample });
+      line += char;
     }
+    cells.push(row);
     lines.push(line);
   }
 
   return {
     text: lines.join("\n"),
+    cells,
     cols,
     rows,
-    width: renderW,
-    height: renderH,
+    width: canvasWidth,
+    height: canvasHeight,
   };
 }
 
@@ -94,27 +118,46 @@ function loadSvgImage(svgSource: string): Promise<HTMLImageElement> {
   });
 }
 
-function sampleCellLuminance(
+type CellSample = { lum: number; r: number; g: number; b: number; a: number };
+
+function sampleCell(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   w: number,
   h: number,
-): number {
+): CellSample {
   const data = ctx.getImageData(x, y, w, h).data;
-  let sum = 0;
+  let lumSum = 0;
+  let rSum = 0;
+  let gSum = 0;
+  let bSum = 0;
+  let alphaSum = 0;
   let weight = 0;
+  const pixelCount = data.length / 4;
   for (let i = 0; i < data.length; i += 4) {
     const r = data[i];
     const g = data[i + 1];
     const b = data[i + 2];
     const a = data[i + 3] / 255;
     const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    sum += lum * a;
+    lumSum += lum * a;
+    rSum += r * a;
+    gSum += g * a;
+    bSum += b * a;
+    alphaSum += a;
     weight += a;
   }
-  if (weight === 0) return 0;
-  return sum / (weight * 255);
+  if (weight === 0) {
+    return { lum: 0, r: 0, g: 0, b: 0, a: 0 };
+  }
+  return {
+    lum: lumSum / (weight * 255),
+    r: rSum / weight,
+    g: gSum / weight,
+    b: bSum / weight,
+    a: alphaSum / pixelCount,
+  };
 }
 
 function luminanceToChar(
