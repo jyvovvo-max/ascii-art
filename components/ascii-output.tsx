@@ -1,0 +1,86 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { svgToAscii, type SvgToAsciiResult } from "@/lib/svg-to-ascii";
+
+type Props = {
+  svgSource: string | null;
+  moduleSize: number;
+  levels: number;
+};
+
+type State =
+  | { kind: "empty" }
+  | { kind: "loading" }
+  | { kind: "ready"; result: SvgToAsciiResult }
+  | { kind: "error"; message: string };
+
+export function AsciiOutput({ svgSource, moduleSize, levels }: Props) {
+  const [state, setState] = useState<State>({ kind: "empty" });
+
+  useEffect(() => {
+    if (!svgSource) {
+      setState({ kind: "empty" });
+      return;
+    }
+    let cancelled = false;
+    setState({ kind: "loading" });
+    svgToAscii(svgSource, { moduleSize, levels })
+      .then((result) => {
+        if (!cancelled) setState({ kind: "ready", result });
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setState({
+            kind: "error",
+            message: err instanceof Error ? err.message : "변환 실패",
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [svgSource, moduleSize, levels]);
+
+  const fontSize = useMemo(() => {
+    if (state.kind !== "ready") return 12;
+    const { cols } = state.result;
+    if (typeof window === "undefined") return 12;
+    const target = Math.min(window.innerWidth - 384, 1200);
+    return Math.max(4, Math.min(20, Math.floor((target / cols) * 1.6)));
+  }, [state]);
+
+  if (state.kind === "empty") {
+    return (
+      <div className="text-xs uppercase tracking-[0.2em] text-[var(--color-fg-muted)]">
+        SVG를 업로드하면 여기에 ASCII가 나타납니다
+      </div>
+    );
+  }
+
+  if (state.kind === "loading") {
+    return (
+      <div className="text-xs uppercase tracking-[0.2em] text-[var(--color-fg-muted)]">
+        변환 중…
+      </div>
+    );
+  }
+
+  if (state.kind === "error") {
+    return (
+      <div className="text-xs text-red-300">에러: {state.message}</div>
+    );
+  }
+
+  return (
+    <pre
+      className="font-mono leading-none whitespace-pre text-[var(--color-fg)]"
+      style={{
+        fontSize: `${fontSize}px`,
+        letterSpacing: "0",
+      }}
+    >
+      {state.result.text}
+    </pre>
+  );
+}
