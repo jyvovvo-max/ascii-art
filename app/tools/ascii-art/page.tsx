@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AssetSlot } from "@/components/asset-slot";
+import { AssetPreview } from "@/components/asset-preview";
+import { ModulesGrid } from "@/components/modules-grid";
 import { AsciiOutput } from "@/components/ascii-output";
 import { ModuleOutput } from "@/components/module-output";
 import { Slider } from "@/components/slider";
 import { AspectChips } from "@/components/aspect-chips";
 import { useFileDrop } from "@/lib/use-file-drop";
 import { readImageFile, readSvgFile } from "@/lib/read-asset";
+import { generateAssetId, type ModuleAsset } from "@/lib/modules-state";
 import {
   DEFAULT_CONTROLS,
   LEVELS_MAX,
@@ -25,22 +28,7 @@ type TargetState = {
   error: string | null;
 };
 
-type ModuleState = {
-  source: string | null;
-  url: string | null; // 미리보기용 blob URL
-  name: string | null;
-  revoke: (() => void) | null;
-  error: string | null;
-};
-
 const EMPTY_TARGET: TargetState = {
-  url: null,
-  name: null,
-  revoke: null,
-  error: null,
-};
-const EMPTY_MODULE: ModuleState = {
-  source: null,
   url: null,
   name: null,
   revoke: null,
@@ -49,7 +37,8 @@ const EMPTY_MODULE: ModuleState = {
 
 export default function AsciiArtPage() {
   const [target, setTarget] = useState<TargetState>(EMPTY_TARGET);
-  const [moduleAsset, setModuleAsset] = useState<ModuleState>(EMPTY_MODULE);
+  const [moduleAssets, setModuleAssets] = useState<ModuleAsset[]>([]);
+  const [moduleError, setModuleError] = useState<string | null>(null);
   const [controls, setControls] = useState<AsciiControls>(DEFAULT_CONTROLS);
 
   const targetSlotRef = useRef<HTMLDivElement>(null);
@@ -62,11 +51,11 @@ export default function AsciiArtPage() {
     setControls((prev) => ({ ...prev, [key]: value }));
   };
 
-  // 언마운트 시 blob URL 정리
+  // 언마운트 시 blob URL 모두 정리
   useEffect(() => {
     return () => {
       target.revoke?.();
-      moduleAsset.revoke?.();
+      moduleAssets.forEach((m) => m.revoke());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -91,44 +80,58 @@ export default function AsciiArtPage() {
     }
   }, []);
 
-  const loadModule = useCallback(async (file: File) => {
-    try {
-      const svg = await readSvgFile(file);
-      const blob = new Blob([svg.source], { type: "image/svg+xml" });
-      const url = URL.createObjectURL(blob);
-      setModuleAsset((prev) => {
-        prev.revoke?.();
-        return {
+  const addModuleFiles = useCallback(async (files: File[]) => {
+    const added: ModuleAsset[] = [];
+    const errors: string[] = [];
+    for (const file of files) {
+      try {
+        const svg = await readSvgFile(file);
+        const blob = new Blob([svg.source], { type: "image/svg+xml" });
+        const url = URL.createObjectURL(blob);
+        added.push({
+          id: generateAssetId(),
           source: svg.source,
           url,
           name: svg.name,
           revoke: () => URL.revokeObjectURL(url),
-          error: null,
-        };
-      });
-    } catch (err) {
-      setModuleAsset((prev) => ({
-        ...prev,
-        error: err instanceof Error ? err.message : "파일을 읽을 수 없습니다.",
-      }));
+        });
+      } catch (err) {
+        errors.push(
+          err instanceof Error ? err.message : "파일을 읽을 수 없습니다.",
+        );
+      }
     }
+    if (added.length > 0) {
+      setModuleAssets((prev) => [...prev, ...added]);
+    }
+    setModuleError(errors.length ? errors.join(" / ") : null);
+  }, []);
+
+  const removeModule = useCallback((id: string) => {
+    setModuleAssets((prev) => {
+      const removed = prev.find((m) => m.id === id);
+      removed?.revoke();
+      return prev.filter((m) => m.id !== id);
+    });
   }, []);
 
   const handleGlobalDrop = useCallback(
-    (file: File, event: DragEvent) => {
+    (files: File[], event: DragEvent) => {
       const node = event.target as Node | null;
-      // 드롭 위치가 모듈 슬롯이면 모듈로
+      // 모듈 슬롯 위로 떨어뜨리면 모든 파일을 모듈로
       if (node && moduleSlotRef.current?.contains(node)) {
-        void loadModule(file);
+        void addModuleFiles(files);
         return;
       }
-      // 슬롯 B 외 (변환 대상 슬롯 또는 캔버스 등): 변환 대상
-      void loadTarget(file);
+      // 그 외: 첫 파일만 변환 대상으로 (변환 대상은 1개)
+      if (files[0]) loadTarget(files[0]);
     },
-    [loadTarget, loadModule],
+    [loadTarget, addModuleFiles],
   );
 
-  const isDragging = useFileDrop({ onFile: handleGlobalDrop });
+  const isDragging = useFileDrop({ onFiles: handleGlobalDrop });
+
+  const isModuleMode = moduleAssets.length > 0 && !!target.url;
 
   return (
     <div className="fixed inset-0 overflow-hidden">
@@ -163,31 +166,35 @@ export default function AsciiArtPage() {
           description="A · 모든 이미지"
           uploaderTitle="대상 이미지"
           uploaderHint="PNG · JPG · SVG · WebP 등"
-          previewLabel="원본"
-          previewHeight={120}
           acceptKind="image"
-          previewUrl={target.url}
-          fileName={target.name}
-          onFile={loadTarget}
+          onFiles={(files) => files[0] && loadTarget(files[0])}
           errorMessage={target.error}
           highlight={isDragging}
-        />
+        >
+          {target.url && target.name && (
+            <AssetPreview
+              url={target.url}
+              fileName={target.name}
+              label="원본"
+              height={120}
+            />
+          )}
+        </AssetSlot>
 
         <AssetSlot
           ref={moduleSlotRef}
           heading="모듈 자산"
-          description="B · SVG 전용"
-          uploaderTitle="모듈 SVG"
-          uploaderHint="문자 자리에 들어갈 자산"
-          previewLabel="모듈"
-          previewHeight={96}
+          description="B · SVG · 어두움 → 밝음 순서"
+          uploaderTitle="모듈 SVG 추가"
+          uploaderHint="여러 개 선택 가능"
           acceptKind="svg"
-          previewUrl={moduleAsset.url}
-          fileName={moduleAsset.name}
-          onFile={loadModule}
-          errorMessage={moduleAsset.error}
+          multiple
+          onFiles={addModuleFiles}
+          errorMessage={moduleError}
           highlight={isDragging}
-        />
+        >
+          <ModulesGrid assets={moduleAssets} onRemove={removeModule} />
+        </AssetSlot>
 
         <section className="flex flex-col gap-5 px-1">
           <Slider
@@ -199,10 +206,15 @@ export default function AsciiArtPage() {
             onChange={(v) => updateControls("moduleSize", v)}
           />
           <Slider
-            label="명도 단계"
-            value={controls.levels}
+            label={
+              isModuleMode
+                ? `명도 단계 (모듈 ${moduleAssets.length}개)`
+                : "명도 단계"
+            }
+            value={isModuleMode ? moduleAssets.length : controls.levels}
             min={LEVELS_MIN}
             max={LEVELS_MAX}
+            disabled={isModuleMode}
             onChange={(v) => updateControls("levels", v)}
           />
           <AspectChips
@@ -213,12 +225,12 @@ export default function AsciiArtPage() {
 
         <section className="rounded-xl border border-dashed border-white/10 p-3 text-[10px] leading-relaxed text-[var(--color-fg-muted)]">
           <p className="text-[var(--color-fg)] mb-1">
-            현재 모드: {moduleAsset.source ? "모듈 자산" : "ASCII 문자"}
+            현재 모드: {isModuleMode ? "모듈 자산" : "ASCII 문자"}
           </p>
           <p>
-            {moduleAsset.source
-              ? "모듈 자산이 명도 단계에 따라 채움 강도가 조절돼 격자에 배치됩니다."
-              : "모듈 자산을 등록하면 ASCII 문자 대신 자산이 명도별로 배치됩니다."}
+            {isModuleMode
+              ? `자산 ${moduleAssets.length}개 = 명도 ${moduleAssets.length}단계. 어두운 셀일수록 앞쪽 자산이 배치됩니다.`
+              : "모듈 자산을 추가하면 자산 개수만큼 명도 단계가 정해집니다."}
           </p>
         </section>
 
@@ -228,10 +240,10 @@ export default function AsciiArtPage() {
       </aside>
 
       <main className="absolute inset-0 pl-[22rem] pr-6 py-6 flex items-center justify-center overflow-auto">
-        {target.url && moduleAsset.source ? (
+        {isModuleMode && target.url ? (
           <ModuleOutput
             targetUrl={target.url}
-            moduleAsset={moduleAsset.source}
+            moduleAssets={moduleAssets}
             controls={controls}
           />
         ) : (
@@ -239,7 +251,6 @@ export default function AsciiArtPage() {
         )}
       </main>
 
-      {/* 드래그 중 전체 화면 오버레이 */}
       <div
         className={[
           "fixed inset-0 z-50 pointer-events-none transition-opacity duration-150",
@@ -252,7 +263,7 @@ export default function AsciiArtPage() {
           <div className="text-center">
             <p className="text-2xl font-medium">파일을 놓으세요</p>
             <p className="mt-2 text-sm text-[var(--color-fg-muted)]">
-              슬롯 B(모듈)에 놓으면 모듈로, 그 외는 변환 대상으로
+              슬롯 B(모듈)에 놓으면 모듈로(여러 개 OK), 그 외는 변환 대상으로
             </p>
           </div>
         </div>

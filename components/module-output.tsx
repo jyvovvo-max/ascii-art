@@ -2,15 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { svgToAscii, type SvgToAsciiResult } from "@/lib/svg-to-ascii";
-import { parseSvgAsset } from "@/lib/parse-svg";
-import { previewDimensions, ASPECT_DIMENSIONS } from "@/lib/aspect";
+import { previewDimensions } from "@/lib/aspect";
 import type { AsciiControls } from "@/lib/controls";
+import type { ModuleAsset } from "@/lib/modules-state";
 
 type Props = {
-  /** 변환 대상 이미지 URL */
   targetUrl: string;
-  /** 모듈 자산 SVG 마크업 텍스트 */
-  moduleAsset: string;
+  /** 어두움 → 밝음 순서의 모듈 자산 배열 (1개 이상) */
+  moduleAssets: ModuleAsset[];
   controls: AsciiControls;
 };
 
@@ -19,32 +18,26 @@ type State =
   | { kind: "ready"; result: SvgToAsciiResult }
   | { kind: "error"; message: string };
 
-const CELL_UNIT = 100; // 출력 SVG 좌표계의 셀 한 변 (단위는 의미 없음)
+const CELL_UNIT = 100;
 
-export function ModuleOutput({ targetUrl, moduleAsset, controls }: Props) {
+export function ModuleOutput({ targetUrl, moduleAssets, controls }: Props) {
   const [state, setState] = useState<State>({ kind: "loading" });
-  const [moduleUrl, setModuleUrl] = useState<string | null>(null);
 
-  const { moduleSize, levels, aspect } = controls;
+  const { moduleSize, aspect } = controls;
+  // 자산 개수가 명도 단계가 됨
+  const levels = moduleAssets.length;
 
-  // 모듈 자산 blob URL — moduleAsset 변경 시 재생성
   useEffect(() => {
-    const parsed = parseSvgAsset(moduleAsset);
-    setModuleUrl(parsed.blobUrl);
-    return () => parsed.revoke();
-  }, [moduleAsset]);
-
-  // 변환 대상의 명도 그리드 계산
-  useEffect(() => {
+    if (levels < 1) return;
     const { width, height } = previewDimensions(aspect, 1024);
     let cancelled = false;
     setState({ kind: "loading" });
     svgToAscii(targetUrl, {
       moduleSize,
-      levels,
+      levels: Math.max(2, levels), // svgToAscii 가 levels>=2 강제
       canvasWidth: width,
       canvasHeight: height,
-      cellAspect: 1, // 모듈 모드는 정사각 셀
+      cellAspect: 1,
     })
       .then((result) => {
         if (!cancelled) setState({ kind: "ready", result });
@@ -65,30 +58,24 @@ export function ModuleOutput({ targetUrl, moduleAsset, controls }: Props) {
   const layout = useMemo(() => {
     if (state.kind !== "ready") return null;
     const { cols, rows } = state.result;
-    const W = cols * CELL_UNIT;
-    const H = rows * CELL_UNIT;
-    // 출력 비율의 실제 픽셀(2560 기준) — 다운로드용 메타정보
-    const target = ASPECT_DIMENSIONS[aspect];
-    return { W, H, cols, rows, targetW: target.width, targetH: target.height };
-  }, [state, aspect]);
+    return { W: cols * CELL_UNIT, H: rows * CELL_UNIT };
+  }, [state]);
 
-  if (state.kind === "loading" || !moduleUrl) {
+  if (state.kind === "loading") {
     return (
       <div className="text-xs uppercase tracking-[0.2em] text-[var(--color-fg-muted)]">
         변환 중…
       </div>
     );
   }
-
   if (state.kind === "error") {
-    return (
-      <div className="text-xs text-red-300">에러: {state.message}</div>
-    );
+    return <div className="text-xs text-red-300">에러: {state.message}</div>;
   }
-
   if (!layout) return null;
+
   const { W, H } = layout;
   const result = state.result;
+  const N = moduleAssets.length;
 
   return (
     <svg
@@ -105,21 +92,17 @@ export function ModuleOutput({ targetUrl, moduleAsset, controls }: Props) {
     >
       {result.cells.map((row, ri) =>
         row.map((cell, ci) => {
-          // 명도(0=어둠, 1=밝음) → opacity (어두울수록 진함)
-          // 명도 단계로 양자화
-          const bucket = Math.min(levels - 1, Math.floor(cell.lum * levels));
-          const lumStep = bucket / (levels - 1);
-          const opacity = 1 - lumStep;
-          if (opacity < 0.04) return null;
+          // 명도(0=어둠, 1=밝음) → 자산 인덱스 (0=어두움용, N-1=밝음용)
+          const idx = Math.min(N - 1, Math.floor(cell.lum * N));
+          const asset = moduleAssets[idx];
           return (
             <image
               key={`${ri}-${ci}`}
-              href={moduleUrl}
+              href={asset.url}
               x={ci * CELL_UNIT}
               y={ri * CELL_UNIT}
               width={CELL_UNIT}
               height={CELL_UNIT}
-              opacity={opacity}
               preserveAspectRatio="xMidYMid meet"
             />
           );

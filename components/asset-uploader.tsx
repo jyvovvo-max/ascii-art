@@ -7,7 +7,9 @@ type AcceptKind = "image" | "svg";
 type Props = {
   /** image = 모든 이미지, svg = SVG 전용 */
   acceptKind: AcceptKind;
-  onFile: (file: File) => void;
+  /** 여러 파일을 한 번에 업로드 허용 */
+  multiple?: boolean;
+  onFiles: (files: File[]) => void;
   title: string;
   hint?: string;
 };
@@ -19,7 +21,8 @@ const ACCEPT_ATTR: Record<AcceptKind, string> = {
 
 export function AssetUploader({
   acceptKind,
-  onFile,
+  multiple = false,
+  onFiles,
   title,
   hint,
 }: Props) {
@@ -34,10 +37,11 @@ export function AssetUploader({
         id={inputId}
         type="file"
         accept={ACCEPT_ATTR[acceptKind]}
+        multiple={multiple}
         className="sr-only"
         onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) onFile(file);
+          const files = e.target.files ? Array.from(e.target.files) : [];
+          if (files.length) onFiles(files);
           e.target.value = "";
         }}
       />

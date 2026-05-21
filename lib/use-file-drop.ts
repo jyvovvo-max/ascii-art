@@ -3,9 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 type Options = {
-  onFile: (file: File, event: DragEvent) => void;
-  /** 파일 타입 검사. true 반환 시 수락. 미지정 시 모두 수락. */
-  accept?: (file: File) => boolean;
+  onFiles: (files: File[], event: DragEvent) => void;
 };
 
 /**
@@ -14,14 +12,12 @@ type Options = {
  * - dragenter/dragleave 카운터로 자식 요소 이동 시 깜빡임 방지
  * - dataTransfer.types 에 "Files" 가 있을 때만 활성
  */
-export function useFileDrop({ onFile, accept }: Options) {
+export function useFileDrop({ onFiles }: Options) {
   const [isDragging, setIsDragging] = useState(false);
   // 콜백을 ref 로 보관해서 리스너 재등록 없이 최신 콜백 호출
-  const onFileRef = useRef(onFile);
-  const acceptRef = useRef(accept);
+  const onFilesRef = useRef(onFiles);
   useEffect(() => {
-    onFileRef.current = onFile;
-    acceptRef.current = accept;
+    onFilesRef.current = onFiles;
   });
 
   useEffect(() => {
@@ -51,9 +47,8 @@ export function useFileDrop({ onFile, accept }: Options) {
       e.preventDefault();
       counter = 0;
       setIsDragging(false);
-      const file = e.dataTransfer.files[0];
-      if (acceptRef.current && !acceptRef.current(file)) return;
-      onFileRef.current(file, e);
+      const files = Array.from(e.dataTransfer.files);
+      onFilesRef.current(files, e);
     };
 
     window.addEventListener("dragenter", onDragEnter);

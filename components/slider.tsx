@@ -9,6 +9,7 @@ type Props = {
   max: number;
   step?: number;
   unit?: string;
+  disabled?: boolean;
   onChange: (value: number) => void;
 };
 
@@ -19,11 +20,17 @@ export function Slider({
   max,
   step = 1,
   unit,
+  disabled = false,
   onChange,
 }: Props) {
   const id = useId();
   return (
-    <div className="flex flex-col gap-1.5">
+    <div
+      className={[
+        "flex flex-col gap-1.5",
+        disabled ? "opacity-60" : "",
+      ].join(" ")}
+    >
       <div className="flex items-baseline justify-between">
         <label
           htmlFor={id}
@@ -45,6 +52,7 @@ export function Slider({
         max={max}
         step={step}
         value={value}
+        disabled={disabled}
         onChange={(e) => onChange(Number(e.target.value))}
         className="ascii-slider"
       />
